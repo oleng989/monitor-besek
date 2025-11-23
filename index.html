@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor Dadu - Real-time Display</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Orbitron', 'Courier New', monospace;
+            background: linear-gradient(135deg, #0a0e1a 0%, #151b2e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            color: #00d9ff;
+            overflow: hidden;
+        }
+
+        /* Background Effects */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            background-image: 
+                linear-gradient(rgba(0, 217, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 217, 255, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+        }
+
+        .container {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+            padding-top: 20px;
+        }
+
+        .title {
+            font-size: clamp(24px, 5vw, 48px);
+            font-weight: 900;
+            color: #00d9ff;
+            text-shadow: 0 0 30px rgba(0, 217, 255, 0.8);
+            margin-bottom: 16px;
+            letter-spacing: 4px;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .status-dot {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #00d9ff;
+            box-shadow: 0 0 20px rgba(0, 217, 255, 0.8);
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.disconnected {
+            background: #6b7280;
+            box-shadow: none;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.6;
+                transform: scale(1.1);
+            }
+        }
+
+        .status-text {
+            font-size: 18px;
+            font-weight: 600;
+            color: #00d9ff;
+        }
+
+        .status-text.disconnected {
+            color: #6b7280;
+        }
+
+        /* Display Area */
+        .display-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 40px 0;
+        }
+
+        .display-box {
+            background: rgba(15, 20, 35, 0.9);
+            border: 4px solid rgba(0, 217, 255, 0.3);
+            border-radius: 24px;
+            padding: 60px 40px;
+            box-shadow: 
+                0 0 60px rgba(0, 217, 255, 0.3),
+                inset 0 0 40px rgba(0, 217, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .display-box::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(0, 217, 255, 0.1), transparent);
+            pointer-events: none;
+        }
+
+        .digits-row {
+            display: flex;
+            gap: 32px;
+            justify-content: center;
+        }
+
+        .digit {
+            width: clamp(80px, 15vw, 160px);
+            height: clamp(120px, 22vw, 240px);
+            background: rgba(0, 15, 30, 0.8);
+            border: 3px solid rgba(0, 217, 255, 0.4);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(60px, 12vw, 120px);
+            font-weight: 900;
+            color: #00d9ff;
+            text-shadow: 
+                0 0 20px rgba(0, 217, 255, 0.8),
+                0 0 40px rgba(0, 217, 255, 0.6);
+            box-shadow: 
+                0 0 30px rgba(0, 217, 255, 0.3),
+                inset 0 0 20px rgba(0, 217, 255, 0.1);
+            position: relative;
+            overflow: hidden;
+            animation: digitEnter 0.5s ease;
+        }
+
+        @keyframes digitEnter {
+            from {
+                opacity: 0;
+                transform: scale(0.8);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .digit::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: linear-gradient(45deg, transparent, rgba(0, 217, 255, 0.1), transparent);
+            animation: shine 3s infinite;
+        }
+
+        @keyframes shine {
+            0% {
+                transform: translateX(-100%) translateY(-100%);
+            }
+            100% {
+                transform: translateX(100%) translateY(100%);
+            }
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #8b9cb6;
+            font-size: 14px;
+        }
+
+        .last-update {
+            margin-bottom: 12px;
+            font-size: 16px;
+        }
+
+        .footer-info {
+            font-size: 12px;
+            opacity: 0.7;
+        }
+
+        /* Lock Overlay */
+        .lock-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 14, 26, 0.95);
+            backdrop-filter: blur(10px);
+            z-index: 9999;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .lock-overlay.active {
+            display: flex;
+        }
+
+        .lock-content {
+            text-align: center;
+            position: relative;
+            z-index: 2;
+        }
+
+        .lock-icon-container {
+            width: 120px;
+            height: 120px;
+            margin: 0 auto 40px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 60px rgba(239, 68, 68, 0.6);
+            animation: lockPulse 2s infinite;
+        }
+
+        @keyframes lockPulse {
+            0%, 100% {
+                transform: scale(1);
+                box-shadow: 0 0 60px rgba(239, 68, 68, 0.6);
+            }
+            50% {
+                transform: scale(1.05);
+                box-shadow: 0 0 80px rgba(239, 68, 68, 0.8);
+            }
+        }
+
+        .lock-icon {
+            font-size: 64px;
+        }
+
+        .lock-text {
+            font-size: clamp(32px, 6vw, 56px);
+            font-weight: 900;
+            color: #ef4444;
+            text-shadow: 0 0 30px rgba(239, 68, 68, 0.8);
+            margin-bottom: 20px;
+            letter-spacing: 4px;
+        }
+
+        .lock-message {
+            font-size: clamp(20px, 4vw, 32px);
+            color: #8b9cb6;
+            margin-bottom: 40px;
+            overflow: hidden;
+            border-right: 2px solid #8b9cb6;
+            white-space: nowrap;
+            animation: typing 3s steps(30, end) infinite, blink 0.75s step-end infinite;
+            display: inline-block;
+        }
+
+        @keyframes typing {
+            0%, 100% {
+                width: 0;
+            }
+            50%, 90% {
+                width: 100%;
+            }
+        }
+
+        @keyframes blink {
+            50% {
+                border-color: transparent;
+            }
+        }
+
+        /* Background Animation for Lock */
+        .lock-bg-grid {
+            position: fixed;
+            inset: 0;
+            background-image: 
+                linear-gradient(rgba(239, 68, 68, 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(239, 68, 68, 0.05) 1px, transparent 1px);
+            background-size: 60px 60px;
+            pointer-events: none;
+            animation: gridMove 20s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% {
+                transform: translate(0, 0);
+            }
+            100% {
+                transform: translate(60px, 60px);
+            }
+        }
+
+        .lock-circles {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+        }
+
+        .lock-circle {
+            position: absolute;
+            border: 2px solid rgba(239, 68, 68, 0.3);
+            border-radius: 50%;
+            animation: ripple 4s infinite;
+        }
+
+        .lock-circle:nth-child(1) {
+            width: 300px;
+            height: 300px;
+            top: 20%;
+            left: 10%;
+            animation-delay: 0s;
+        }
+
+        .lock-circle:nth-child(2) {
+            width: 400px;
+            height: 400px;
+            top: 60%;
+            right: 10%;
+            animation-delay: 1s;
+        }
+
+        .lock-circle:nth-child(3) {
+            width: 250px;
+            height: 250px;
+            bottom: 20%;
+            left: 50%;
+            animation-delay: 2s;
+        }
+
+        @keyframes ripple {
+            0% {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            50% {
+                opacity: 0.3;
+            }
+            100% {
+                transform: scale(1.5);
+                opacity: 0;
+            }
+        }
+
+        /* Mobile Responsive */
+        @media (max-width: 640px) {
+            .digits-row {
+                gap: 16px;
+            }
+
+            .display-box {
+                padding: 40px 20px;
+            }
+
+            .lock-message {
+                max-width: 90vw;
+            }
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="bg-grid"></div>
+    
+    <div class="container">
+        <div class="header">
+            <h1 class="title">MONITOR DADU</h1>
+            <div class="status-indicator">
+                <div class="status-dot" id="statusDot"></div>
+                <span class="status-text" id="statusText">TERHUBUNG</span>
+            </div>
+        </div>
+
+        <div class="display-container">
+            <div class="display-box">
+                <div class="digits-row">
+                    <div class="digit" id="digit1">0</div>
+                    <div class="digit" id="digit2">0</div>
+                    <div class="digit" id="digit3">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="last-update" id="lastUpdate">Terakhir update: -</div>
+            <div class="footer-info">
+                <p>Monitor Display v1.0</p>
+                <p>Connected to Firebase Database</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lock Overlay -->
+    <div class="lock-overlay" id="lockOverlay">
+        <div class="lock-bg-grid"></div>
+        <div class="lock-circles">
+            <div class="lock-circle"></div>
+            <div class="lock-circle"></div>
+            <div class="lock-circle"></div>
+        </div>
+        <div class="lock-content">
+            <div class="lock-icon-container">
+                <div class="lock-icon">🔒</div>
+            </div>
+            <div class="lock-text">TERKUNCI</div>
+            <div class="lock-message">MINTA AKSES KE PEMILIK</div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+    <script>
+        // Initialize Firebase
+        const firebaseConfig = {
+            databaseURL: "https://hilo-6b84b-default-rtdb.firebaseio.com/"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // Elements
+        const digit1 = document.getElementById('digit1');
+        const digit2 = document.getElementById('digit2');
+        const digit3 = document.getElementById('digit3');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const lastUpdate = document.getElementById('lastUpdate');
+        const lockOverlay = document.getElementById('lockOverlay');
+
+        let currentValue = '000';
+
+        // Listen to results
+        database.ref('dicersd/results').on('value', (snapshot) => {
+            const value = snapshot.val() || '000';
+            updateDisplay(value);
+            updateLastUpdateTime();
+        });
+
+        // Listen to connection status
+        database.ref('dicersd/status').on('value', (snapshot) => {
+            const status = snapshot.val();
+            const isConnected = status?.enabled ?? true;
+            updateConnectionStatus(isConnected);
+        });
+
+        // Listen to lock status
+        database.ref('dicersd/lock').on('value', (snapshot) => {
+            const lockData = snapshot.val();
+            const isLocked = lockData?.enabled ?? false;
+            updateLockStatus(isLocked);
+        });
+
+        function updateDisplay(value) {
+            const paddedValue = value.toString().padStart(3, '0').slice(0, 3);
+            
+            if (paddedValue !== currentValue) {
+                currentValue = paddedValue;
+                
+                digit1.textContent = paddedValue[0];
+                digit2.textContent = paddedValue[1];
+                digit3.textContent = paddedValue[2];
+
+                // Trigger animation
+                [digit1, digit2, digit3].forEach(digit => {
+                    digit.style.animation = 'none';
+                    setTimeout(() => {
+                        digit.style.animation = 'digitEnter 0.5s ease';
+                    }, 10);
+                });
+            }
+        }
+
+        function updateConnectionStatus(isConnected) {
+            if (isConnected) {
+                statusDot.classList.remove('disconnected');
+                statusText.classList.remove('disconnected');
+                statusText.textContent = 'TERHUBUNG';
+            } else {
+                statusDot.classList.add('disconnected');
+                statusText.classList.add('disconnected');
+                statusText.textContent = 'TERPUTUS';
+            }
+        }
+
+        function updateLockStatus(isLocked) {
+            if (isLocked) {
+                lockOverlay.classList.add('active');
+            } else {
+                lockOverlay.classList.remove('active');
+            }
+        }
+
+        function updateLastUpdateTime() {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('id-ID');
+            lastUpdate.textContent = `Terakhir update: ${timeString}`;
+        }
+
+        // Initialize display
+        updateDisplay('000');
+    </script>
+</body>
+</html>
